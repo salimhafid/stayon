@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDisplayName</key>
+	<string>StayOn</string>
+	<key>CFBundleExecutable</key>
+	<string>StayOn</string>
+	<key>CFBundleIdentifier</key>
+	<string>com.salimhafid.StayOn</string>
+	<key>CFBundleName</key>
+	<string>StayOn</string>
+	<key>CFBundlePackageType</key>
+	<string>APPL</string>
+	<key>CFBundleShortVersionString</key>
+	<string>1.0</string>
+	<key>CFBundleVersion</key>
+	<string>5</string>
+	<key>ITSAppUsesNonExemptEncryption</key>
+	<false/>
+	<key>LSApplicationCategoryType</key>
+	<string>public.app-category.utilities</string>
+	<key>LSMinimumSystemVersion</key>
+	<string>13.0</string>
+	<key>LSUIElement</key>
+	<true/>
+	<key>NSAppTransportSecurity</key>
+	<dict>
+		<key>NSExceptionDomains</key>
+		<dict>
+			<key>captive.apple.com</key>
+			<dict>
+				<key>NSExceptionAllowsInsecureHTTPLoads</key>
+				<true/>
+			</dict>
+		</dict>
+	</dict>
+	<key>NSHighResolutionCapable</key>
+	<true/>
+	<key>NSHumanReadableCopyright</key>
+	<string>© 2026 Salim Hafid</string>
+	<key>NSLocationUsageDescription</key>
+	<string>StayOn reads your Wi-Fi network name (SSID) so it can show and remember which network to keep you connected to. Location itself is never used or stored.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>StayOn reads your Wi-Fi network name (SSID) so it can show and remember which network to keep you connected to. Location itself is never used or stored.</string>
+	<key>NSPrincipalClass</key>
+	<string>NSApplication</string>
+</dict>
+</plist>
