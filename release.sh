@@ -1,7 +1,8 @@
 #!/bin/bash
 # Build a Developer ID-signed, notarized StayOn.app for distribution outside the App Store.
 # Output: dist/release/StayOn.app and dist/release/StayOn-<version>.zip
-# Auth: App Store Connect API key from ~/.appstoreconnect (key_id, issuer_id, private_keys/AuthKey_<id>.p8).
+# Signing: cloud-managed Developer ID via the account signed in to Xcode (the Account Holder); API keys are not allowed to.
+# Notarization: App Store Connect API key from ~/.appstoreconnect (key_id, issuer_id, private_keys/AuthKey_<id>.p8).
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -9,7 +10,6 @@ ASC="$HOME/.appstoreconnect"
 KEY_ID="$(tr -d '[:space:]' < "$ASC/key_id")"
 ISSUER="$(tr -d '[:space:]' < "$ASC/issuer_id")"
 KEY="$ASC/private_keys/AuthKey_$KEY_ID.p8"
-AUTH=(-authenticationKeyPath "$KEY" -authenticationKeyID "$KEY_ID" -authenticationKeyIssuerID "$ISSUER")
 
 OUT="dist/release"
 ARCHIVE="$OUT/StayOn.xcarchive"
@@ -18,11 +18,11 @@ mkdir -p "$OUT"
 
 xcodebuild -project StayOn.xcodeproj -scheme StayOn -configuration Release \
     -derivedDataPath .build/xcode -archivePath "$ARCHIVE" \
-    -allowProvisioningUpdates "${AUTH[@]}" archive
+    -allowProvisioningUpdates archive
 
 xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$OUT" \
     -exportOptionsPlist Config/ExportOptionsDeveloperID.plist \
-    -allowProvisioningUpdates "${AUTH[@]}"
+    -allowProvisioningUpdates
 
 APP="$OUT/StayOn.app"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
