@@ -15,7 +15,7 @@
 	<key>CFBundleShortVersionString</key>
 	<string>1.0</string>
 	<key>CFBundleVersion</key>
-	<string>5</string>
+	<string>6</string>
 	<key>ITSAppUsesNonExemptEncryption</key>
 	<false/>
 	<key>LSApplicationCategoryType</key>
@@ -24,25 +24,10 @@
 	<string>13.0</string>
 	<key>LSUIElement</key>
 	<true/>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSExceptionDomains</key>
-		<dict>
-			<key>captive.apple.com</key>
-			<dict>
-				<key>NSExceptionAllowsInsecureHTTPLoads</key>
-				<true/>
-			</dict>
-		</dict>
-	</dict>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSHumanReadableCopyright</key>
 	<string>© 2026 Salim Hafid</string>
-	<key>NSLocationUsageDescription</key>
-	<string>StayOn reads your Wi-Fi network name (SSID) so it can show and remember which network to keep you connected to. Location itself is never used or stored.</string>
-	<key>NSLocationWhenInUseUsageDescription</key>
-	<string>StayOn reads your Wi-Fi network name (SSID) so it can show and remember which network to keep you connected to. Location itself is never used or stored.</string>
 	<key>NSPrincipalClass</key>
 	<string>NSApplication</string>
 </dict>
