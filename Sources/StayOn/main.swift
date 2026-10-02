@@ -52,6 +52,7 @@ private func claudeRunning() -> Bool {
 final class AppDelegate: NSObject, NSApplicationDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
     private let menu = NSMenu()
+    private let setupItem = NSMenuItem(title: "Set Up Passwordless Toggle…", action: #selector(runSetup), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Start at Login", action: #selector(toggleStartAtLogin), keyEquivalent: "")
     private var timer: Timer?
     private var lidTimer: Timer?
@@ -61,7 +62,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private var savedBrightness: Float?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        let setupItem = NSMenuItem(title: "Set Up Passwordless Toggle…", action: #selector(runSetup), keyEquivalent: "")
         setupItem.target = self
         menu.addItem(setupItem)
         loginItem.target = self
@@ -121,10 +121,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Adds the sudoers rule as root: a drop-in file when sudoers includes sudoers.d, otherwise appended to
     /// /etc/sudoers. Either way the result is validated with visudo before it is installed.
     @objc private func runSetup() {
-        if passwordlessReady() {
-            _ = alert("StayOn is already set up", "The passwordless rule is in place.", buttons: ["OK"])
-            return
-        }
         let user = NSUserName()
         let safe = CharacterSet.alphanumerics.union(CharacterSet(charactersIn: "._-"))
         guard !user.isEmpty, user.unicodeScalars.allSatisfy(safe.contains) else {
@@ -199,6 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     @objc private func clicked() {
         let event = NSApp.currentEvent
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
+            setupItem.isHidden = passwordlessReady()
             loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
             statusItem.menu = menu
             statusItem.button?.performClick(nil)
