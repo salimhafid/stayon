@@ -38,11 +38,11 @@ private func batteryPercentOnBattery() -> Int? {
     return nil
 }
 
-/// True if the Claude desktop app or a `claude` CLI process is running.
-private func claudeRunning() -> Bool {
+/// True if Claude (desktop app or `claude` CLI), ChatGPT, or Antigravity is running.
+private func assistantRunning() -> Bool {
     let p = Process()
     p.executableURL = URL(fileURLWithPath: "/usr/bin/pgrep")
-    p.arguments = ["-xi", "claude"]
+    p.arguments = ["-xi", "claude|chatgpt|antigravity"]
     p.standardOutput = FileHandle.nullDevice
     guard (try? p.run()) != nil else { return true }
     p.waitUntilExit()
@@ -162,13 +162,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    /// With the lid closed, re-allows sleep when Claude is no longer running or the battery drops below 10%.
+    /// With the lid closed, re-allows sleep when none of Claude, ChatGPT, or Antigravity is running or the battery drops below 10%.
     private func autoDisableIfNeeded() {
         guard lidClosed(), sleepDisabled() else { return }
         let lowBattery = batteryPercentOnBattery().map { $0 < 10 } ?? false
-        let claude = claudeRunning()
-        guard lowBattery || !claude else { return }
-        NSLog("Re-allowing sleep: %@", lowBattery ? "battery below 10%" : "Claude is not running")
+        let assistant = assistantRunning()
+        guard lowBattery || !assistant else { return }
+        NSLog("Re-allowing sleep: %@", lowBattery ? "battery below 10%" : "Claude, ChatGPT, and Antigravity are not running")
         setSleepDisabled(false, interactive: false)
     }
 

@@ -5,7 +5,7 @@ A macOS menu bar utility that keeps the Mac awake with the lid closed.
 - **Left click** the coffee cup to toggle `pmset -a disablesleep` (filled cup = sleep disabled, outline = sleep allowed).
 - **Right click** for Start at Login, the passwordless setup, and Quit.
 - While sleep is disabled, closing the lid dims the built-in display to zero; opening it restores the previous brightness.
-- Every 10 minutes, if the lid is closed and either Claude is not running or the battery is below 10% (on battery power), sleep is re-allowed.
+- Every 10 minutes, if the lid is closed and either none of Claude, ChatGPT, or Antigravity is running or the battery is below 10% (on battery power), sleep is re-allowed.
 
 ## Requirements
 
