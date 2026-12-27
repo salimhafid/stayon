@@ -4,7 +4,7 @@
 #   --publish  also create GitHub release v<version>, which installed copies update to
 # Output: dist/release/StayOn.app and dist/release/StayOn-<version>.zip
 # Signing: cloud-managed Developer ID via the account signed in to Xcode (the Account Holder); API keys are not allowed to.
-# Notarization: App Store Connect API key from ~/.appstoreconnect (key_id, issuer_id, private_keys/AuthKey_<id>.p8).
+# Notarization: submitted through the same Xcode account.
 set -euo pipefail
 cd "$(dirname "$0")"
 
@@ -20,11 +20,6 @@ if [[ "${1:-}" == "--publish" ]]; then
         echo "$TAG is already released; raise the version first." >&2; exit 1
     fi
 fi
-
-ASC="$HOME/.appstoreconnect"
-KEY_ID="$(tr -d '[:space:]' < "$ASC/key_id")"
-ISSUER="$(tr -d '[:space:]' < "$ASC/issuer_id")"
-KEY="$ASC/private_keys/AuthKey_$KEY_ID.p8"
 
 OUT="dist/release"
 ARCHIVE="$OUT/StayOn.xcarchive"
@@ -43,11 +38,23 @@ APP="$OUT/StayOn.app"
 VERSION="$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$APP/Contents/Info.plist")"
 ZIP="$OUT/StayOn-$VERSION.zip"
 
-# Notarize a zip of the app, staple the ticket to the app, then re-zip the stapled app.
-ditto -c -k --keepParent "$APP" "$ZIP"
-xcrun notarytool submit "$ZIP" --key "$KEY" --key-id "$KEY_ID" --issuer "$ISSUER" --wait
-xcrun stapler staple "$APP"
-rm "$ZIP"
+# Upload the archive to Apple's notary service, then export the stapled app once it is approved.
+UPLOAD_OPTIONS="$OUT/ExportOptionsUpload.plist"
+cp Config/ExportOptionsDeveloperID.plist "$UPLOAD_OPTIONS"
+/usr/libexec/PlistBuddy -c 'Add :destination string upload' "$UPLOAD_OPTIONS"
+xcodebuild -exportArchive -archivePath "$ARCHIVE" -exportPath "$OUT/upload" \
+    -exportOptionsPlist "$UPLOAD_OPTIONS" -allowProvisioningUpdates
+
+NOTARIZED="$OUT/notarized"
+for attempt in $(seq 1 60); do
+    if xcodebuild -exportNotarizedApp -archivePath "$ARCHIVE" -exportPath "$NOTARIZED" >"$OUT/notarize.log" 2>&1; then break; fi
+    if [[ "$attempt" == 60 ]]; then cat "$OUT/notarize.log" >&2; echo "Notarization did not finish." >&2; exit 1; fi
+    echo "Waiting for notarization…"
+    sleep 15
+done
+rm -rf "$APP"
+mv "$NOTARIZED/StayOn.app" "$APP"
+xcrun stapler validate "$APP"
 ditto -c -k --keepParent "$APP" "$ZIP"
 
 spctl --assess --type execute -vv "$APP"
