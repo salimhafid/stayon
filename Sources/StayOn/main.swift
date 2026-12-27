@@ -54,6 +54,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     private let menu = NSMenu()
     private let setupItem = NSMenuItem(title: "Set Up Passwordless Toggle…", action: #selector(runSetup), keyEquivalent: "")
     private let loginItem = NSMenuItem(title: "Start at Login", action: #selector(toggleStartAtLogin), keyEquivalent: "")
+    private let statusLine = NSMenuItem(title: "", action: nil, keyEquivalent: "")
+    private let dayItem = NSMenuItem(title: "Keep Awake for 24 Hours", action: #selector(keepAwakeForDay), keyEquivalent: "")
+    private let indefiniteItem = NSMenuItem(title: "Keep Awake Indefinitely", action: #selector(keepAwakeIndefinitely), keyEquivalent: "")
+    private let allowItem = NSMenuItem(title: "Allow Sleep", action: #selector(allowSleep), keyEquivalent: "")
+    private let updateItem = NSMenuItem(title: "Check for Updates…", action: #selector(checkForUpdates), keyEquivalent: "")
+    private let autoUpdateItem = NSMenuItem(title: "Update Automatically (Weekly)", action: #selector(toggleAutoUpdate), keyEquivalent: "")
+    private lazy var updater = Updater(canRelaunch: { [weak self] in !lidClosed() && self?.savedBrightness == nil })
+    private var updateTimer: Timer?
     private var timer: Timer?
     private var lidTimer: Timer?
     private var watchTimer: Timer?
@@ -61,11 +69,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     /// Brightness to restore when the lid reopens; set only while we have dimmed the display.
     private var savedBrightness: Float?
 
+    private static let defaultDuration: TimeInterval = 24 * 60 * 60
+    /// When sleep is re-allowed. Persisted so the countdown survives a relaunch or restart; nil when off or indefinite.
+    private var awakeUntil: Date? {
+        get { UserDefaults.standard.object(forKey: "awakeUntil") as? Date }
+        set { UserDefaults.standard.set(newValue, forKey: "awakeUntil") }
+    }
+    private var awakeIndefinitely: Bool {
+        get { UserDefaults.standard.bool(forKey: "awakeIndefinitely") }
+        set { UserDefaults.standard.set(newValue, forKey: "awakeIndefinitely") }
+    }
+    /// Set after an expiry that could not turn sleep back on, to space out retries.
+    private var nextExpiryAttempt: Date?
+
     func applicationDidFinishLaunching(_ notification: Notification) {
+        menu.autoenablesItems = false
+        statusLine.isEnabled = false
+        menu.addItem(statusLine)
+        for item in [dayItem, indefiniteItem, allowItem] {
+            item.target = self
+            menu.addItem(item)
+        }
+        menu.addItem(.separator())
         setupItem.target = self
         menu.addItem(setupItem)
         loginItem.target = self
         menu.addItem(loginItem)
+        menu.addItem(.separator())
+        let version = NSMenuItem(title: "StayOn \(Updater.currentVersion)", action: nil, keyEquivalent: "")
+        version.isEnabled = false
+        menu.addItem(version)
+        for item in [updateItem, autoUpdateItem] {
+            item.target = self
+            menu.addItem(item)
+        }
         menu.addItem(.separator())
         menu.addItem(NSMenuItem(title: "Quit StayOn", action: #selector(NSApplication.terminate(_:)), keyEquivalent: "q"))
 
@@ -87,6 +124,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if !passwordlessReady() && !UserDefaults.standard.bool(forKey: "setupDeclined") {
             offerSetup()
         }
+
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 3600, repeats: true) { [weak self] _ in self?.updater.checkIfDue() }
+        updater.checkIfDue()
     }
 
     /// True if sudo runs our pmset command without a password. Re-applies the current value, so nothing changes.
@@ -155,7 +195,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
 
         if passwordlessReady() {
             UserDefaults.standard.removeObject(forKey: "setupDeclined")
-            _ = alert("StayOn is set up", "Click the cup to turn sleep off and on.", buttons: ["OK"])
+            _ = alert("StayOn is set up", "Click the cup to keep your Mac awake for 24 hours, and click again to allow sleep.", buttons: ["OK"])
         } else if (error?[NSAppleScript.errorNumber] as? Int) != -128 {  // -128: the password prompt was cancelled
             let detail = error?[NSAppleScript.errorMessage] as? String ?? "The rule was added but sudo still asks for a password."
             _ = alert("Setup failed", detail, buttons: ["OK"])
@@ -197,12 +237,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         if event?.type == .rightMouseUp || event?.modifierFlags.contains(.control) == true {
             setupItem.isHidden = passwordlessReady()
             loginItem.state = SMAppService.mainApp.status == .enabled ? .on : .off
+            refresh()
+            let on = sleepDisabled()
+            statusLine.title = statusText(on)
+            dayItem.state = on && !awakeIndefinitely ? .on : .off
+            indefiniteItem.state = on && awakeIndefinitely ? .on : .off
+            allowItem.isHidden = !on
+            updateItem.title = updater.pendingVersion.map { "Install Update \($0)…" } ?? "Check for Updates…"
+            autoUpdateItem.state = updater.automatic ? .on : .off
             statusItem.menu = menu
             statusItem.button?.performClick(nil)
             statusItem.menu = nil
         } else {
             toggle()
         }
+    }
+
+    /// Choosing this while already awake restarts the 24 hours.
+    @objc private func keepAwakeForDay() { keepAwake(until: Date().addingTimeInterval(Self.defaultDuration)) }
+    @objc private func keepAwakeIndefinitely() { keepAwake(until: nil) }
+
+    @objc private func allowSleep() {
+        setSleepDisabled(false, interactive: true)
+        refresh()
+    }
+
+    /// nil means indefinitely. If sleep could not be disabled, refresh() clears what is stored here.
+    private func keepAwake(until date: Date?) {
+        if !sleepDisabled() { setSleepDisabled(true, interactive: true) }
+        // Stored after the change: a refresh during the password prompt would clear it.
+        awakeUntil = date
+        awakeIndefinitely = date == nil
+        nextExpiryAttempt = nil
+        refresh()
+    }
+
+    @objc private func checkForUpdates() { updater.check(interactive: true) }
+
+    @objc private func toggleAutoUpdate() {
+        updater.automatic.toggle()
+        updater.checkIfDue()
     }
 
     @objc private func toggleStartAtLogin() {
@@ -219,15 +293,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     /// Reads the "SleepDisabled" row of `pmset -g`; no privileges needed.
-    private func sleepDisabled() -> Bool {
+    private func sleepDisabled() -> Bool { readSleepDisabled() ?? false }
+
+    /// nil when pmset could not be read.
+    private func readSleepDisabled() -> Bool? {
         let p = Process()
         let pipe = Pipe()
         p.executableURL = URL(fileURLWithPath: "/usr/bin/pmset")
         p.arguments = ["-g"]
         p.standardOutput = pipe
-        guard (try? p.run()) != nil else { return false }
+        guard (try? p.run()) != nil else { return nil }
         let data = pipe.fileHandleForReading.readDataToEndOfFile()
         p.waitUntilExit()
+        guard p.terminationStatus == 0 else { return nil }
         let out = String(data: data, encoding: .utf8) ?? ""
         for line in out.split(separator: "\n") where line.contains("SleepDisabled") {
             // The value is tab-separated from the name.
@@ -236,10 +314,46 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         return false
     }
 
+    /// Keeps the stored duration in step with the system setting and turns sleep back on once the time is up.
+    private func enforceExpiry(_ on: Bool) -> Bool {
+        guard on else {
+            awakeUntil = nil
+            awakeIndefinitely = false
+            nextExpiryAttempt = nil
+            return false
+        }
+        if awakeIndefinitely { return true }
+        guard let until = awakeUntil else {
+            // Turned on outside the app, or by a version without a time limit: the default applies from now.
+            awakeUntil = Date().addingTimeInterval(Self.defaultDuration)
+            return true
+        }
+        let now = Date()
+        guard now >= until, now >= nextExpiryAttempt ?? .distantPast else { return true }
+        // Without the sudoers rule this needs a password, so ask once and then retry quietly.
+        let firstAttempt = nextExpiryAttempt == nil
+        nextExpiryAttempt = now.addingTimeInterval(600)
+        NSLog("Re-allowing sleep: time is up")
+        setSleepDisabled(false, interactive: firstAttempt && !lidClosed())
+        guard readSleepDisabled() == false else { return true }
+        return enforceExpiry(false)
+    }
+
+    private func statusText(_ on: Bool) -> String {
+        guard on else { return "Sleep allowed" }
+        guard !awakeIndefinitely, let until = awakeUntil else { return "Sleep disabled indefinitely" }
+        let formatter = DateFormatter()
+        formatter.dateStyle = .medium
+        formatter.timeStyle = .short
+        formatter.doesRelativeDateFormatting = true
+        return "Sleep disabled until \(formatter.string(from: until))"
+    }
+
     private func refresh() {
-        let on = sleepDisabled()
+        guard let current = readSleepDisabled() else { return }
+        let on = enforceExpiry(current)
         guard let button = statusItem.button else { return }
-        let label = on ? "Sleep disabled" : "Sleep allowed"
+        let label = statusText(on)
         let image = NSImage(systemSymbolName: on ? "cup.and.saucer.fill" : "cup.and.saucer",
                             accessibilityDescription: label)
         image?.isTemplate = true
@@ -248,8 +362,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     private func toggle() {
-        setSleepDisabled(!sleepDisabled(), interactive: true)
-        refresh()
+        if sleepDisabled() { allowSleep() } else { keepAwakeForDay() }
     }
 
     /// Runs `sudo -n pmset -a disablesleep 0|1`. -n never prompts, so this succeeds only with the sudoers rule.
